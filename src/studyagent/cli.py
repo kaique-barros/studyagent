@@ -114,8 +114,8 @@ def task_pause(task_id: int):
 
 
 @ui_app.command("snapshot")
-def ui_snapshot(before: int = typer.Option(31, help="dias antes de hoje no calendário"),
-                after: int = typer.Option(45, help="dias depois de hoje")):
+def ui_snapshot(before: int = typer.Option(400, help="dias antes de hoje no calendário"),
+                after: int = typer.Option(400, help="dias depois de hoje")):
     """Tudo que a tela de produtividade precisa, em um JSON compacto."""
     typer.echo(json.dumps(_call("GET", "/snapshot", params={"before": before, "after": after}), ensure_ascii=False, separators=(",", ":")))
 

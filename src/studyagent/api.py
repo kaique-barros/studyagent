@@ -122,9 +122,9 @@ def create_app(settings: Settings | None = None, clock: Clock = system_clock) ->
         return svc(conn).progress()
 
     @app.get("/snapshot")
-    def snapshot(conn: Conn, actor: Who, before: int = 31, after: int = 45) -> dict[str, Any]:
+    def snapshot(conn: Conn, actor: Who, before: int = 400, after: int = 400) -> dict[str, Any]:
         need(actor, "tasks:read")
-        return svc(conn).snapshot(min(max(before, 0), 120), min(max(after, 0), 200))
+        return svc(conn).snapshot(min(max(before, 0), 800), min(max(after, 0), 800))
 
     @app.post("/tasks/{task_id}/complete")
     def complete(task_id: int, conn: Conn, actor: Who) -> dict[str, Any]:

@@ -733,7 +733,7 @@ class Service:
         return compute_progress(comps, snaps, self.today(), self._progress_cfg())
 
     # ---------- visão para o shell (uma chamada só) ----------
-    def snapshot(self, days_before: int = 31, days_after: int = 45) -> dict[str, Any]:
+    def snapshot(self, days_before: int = 400, days_after: int = 400) -> dict[str, Any]:
         today = self.today()
         t0 = date.fromisoformat(today)
         iso_ = lambda n: (t0 + timedelta(days=n)).isoformat()  # noqa: E731

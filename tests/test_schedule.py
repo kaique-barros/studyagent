@@ -282,3 +282,10 @@ def test_snapshot_with_courses(env):
     assert s["task_dots"] and all("course_idx" in d for v in s["task_dots"].values() for d in v)
     import json as _j
     _j.dumps(s)
+
+
+def test_snapshot_default_window_keeps_past_classes(env):
+    approve(env, propose(env, "DCC216").json()["id"])
+    s = env.get("/snapshot", headers=H(env, "viewer")).json()
+    all_ = env.get("/calendar", headers=H(env, "viewer")).json()
+    assert len(s["calendar"]) == len(all_) and any(x["date"] < s["today"] for x in s["calendar"])
