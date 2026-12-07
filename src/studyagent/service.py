@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import zlib
 import sqlite3
 from datetime import date, datetime, timedelta
 from typing import Any, Callable
@@ -740,6 +741,11 @@ class Service:
         courses = self.list_courses()
         course_idx = {c["key"]: i for i, c in enumerate(sorted(courses, key=lambda c: c["id"]))}
         names = {c["key"]: (c["name"] or c["key"]) for c in courses}
+        # matérias sem cronograma (projetos próprios, cursos extras) também ganham cor: índice estável pelo nome
+        for r in self.conn.execute("SELECT DISTINCT course FROM task WHERE course IS NOT NULL AND status != 'dropped'"):
+            if r["course"] not in course_idx:
+                course_idx[r["course"]] = len(courses) + zlib.crc32(r["course"].encode()) % 24
+                names[r["course"]] = r["course"]
 
         def ui(t: dict[str, Any]) -> dict[str, Any]:
             day = t["planned_for"] or t["due"]

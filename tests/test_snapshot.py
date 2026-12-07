@@ -84,3 +84,12 @@ def test_today_tasks_carry_reschedule_options(env):
 def test_snapshot_has_last_event(env):
     mk(env, "x", due="2026-11-21")
     assert snap(env)["last_event"] >= 1
+
+
+def test_extra_course_gets_stable_color_and_ref_is_idempotent(env):
+    a = mk(env, "x", due="2026-11-25", course="PWN", source_ref="plano:1")
+    b = mk(env, "x", due="2026-11-25", course="PWN", source_ref="plano:1")
+    assert a["id"] == b["id"]
+    s = snap(env)
+    t = next(t for k in s["tasks"].values() for t in k if t["id"] == a["id"])
+    assert isinstance(t["course_idx"], int) and t["course_name"] == "PWN"

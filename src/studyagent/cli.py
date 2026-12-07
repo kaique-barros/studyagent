@@ -86,8 +86,9 @@ def task_list(status: Optional[str] = typer.Option("open", help="open | done | d
 
 @task_app.command("add")
 def task_add(title: str, due: Optional[str] = typer.Option(None, help="aaaa-mm-dd"), tag: Optional[str] = None,
-             course: Optional[str] = None, minutes: Optional[int] = typer.Option(None, "--minutes")):
-    body = {"title": title, "due": due, "tag": tag, "course": course, "est_minutes": minutes}
+             course: Optional[str] = None, minutes: Optional[int] = typer.Option(None, "--minutes"),
+             ref: Optional[str] = typer.Option(None, "--ref", help="id próprio: repetir o comando atualiza em vez de duplicar")):
+    body = {"title": title, "due": due, "tag": tag, "course": course, "est_minutes": minutes, "source_ref": ref}
     typer.echo(_show_task(_call("POST", "/tasks", json={k: v for k, v in body.items() if v is not None})))
 
 
