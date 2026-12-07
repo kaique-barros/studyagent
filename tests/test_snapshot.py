@@ -30,9 +30,10 @@ def test_delivery_ribbon_only_for_non_study_with_due(env):
     m = mk(env, "entrega", due="2026-11-25", kind="moodle", scope="moodle")
     st = mk(env, "estudo", due="2026-11-25", kind="study")
     sd = mk(env, "sem prazo", kind="manual")
+    me = mk(env, "artigo", due="2026-11-25", tag="entrega")
     s = snap(env)["tasks"]
     by = {t["id"]: t for t in s["week"] + s["undated"]}
-    assert by[m["id"]]["delivery"] is True and by[st["id"]]["delivery"] is False and by[sd["id"]]["delivery"] is False
+    assert by[m["id"]]["delivery"] is True and by[st["id"]]["delivery"] is False and by[sd["id"]]["delivery"] is False and by[me["id"]]["delivery"] is True
 
 
 def test_start_pause_complete_accumulates_time(env, clock):

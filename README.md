@@ -208,5 +208,5 @@ STUDYAGENT_STATE_DIR=./state STUDYAGENT_SOCKET=/tmp/sa.sock studyagent admin ini
 
 - `studyagent ui snapshot` / `ui progress`: JSON para o Quickshell (sem HTTP no QML). `studyagent task start|pause|done|move`.
 - XP, nível, streak, freezes: `progress.py` (função pura), calculado do log de eventos + `day_snap` (foto diária; o dia vira às 04:00).
-- Premissas ajustáveis: bônus de dia cumprido 20 XP, freeze a cada 60 tarefas (máx. 3), semana = 7 dias corridos, fita de entrega = tarefa que não é `study` e tem prazo.
+- Premissas ajustáveis: bônus de dia cumprido 20 XP, freeze a cada 60 tarefas (máx. 3), semana = 7 dias corridos, fita extra de entrega = tarefa do Moodle com prazo, ou qualquer tarefa com `--tag entrega`.
 - O comando global `studyagent` é instalado na seção Instalação.

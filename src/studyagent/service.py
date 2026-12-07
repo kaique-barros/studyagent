@@ -755,7 +755,7 @@ class Service:
                 "course_idx": course_idx.get(t["course"] or ""), "kind": t["kind"], "source": t["source"], "status": t["status"],
                 "due": t["due"], "planned_for": t["planned_for"], "day": day,
                 "late": bool(t["due"]) and t["due"] < today and t["status"] == "open",
-                "delivery": t["kind"] != "study" and bool(t["due"]),       # entrega marcada (Moodle/manual com prazo): duas fitas
+                "delivery": bool(t["due"]) and (t["kind"] == "moodle" or t["tag"] == "entrega"),   # entrega: Moodle, ou tag "entrega" (duas fitas)
                 "running": bool(t["started_at"]), "spent_seconds": t["spent_seconds"] + running, "est_minutes": t["est_minutes"],
             }
 
