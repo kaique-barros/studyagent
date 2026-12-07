@@ -10,7 +10,7 @@ from typing import Any, Callable
 from .auth import KINDS_OF_SCOPE, Actor
 from .config import Settings
 from .db import tx
-from .models import ProposalIn, RescheduleIn, TaskIn
+from .models import RecurIn, ProposalIn, RescheduleIn, TaskIn
 from .planner import PlanConfig, make_plan, suggest_dayoffs
 from .progress import Completion, DaySnap, ProgressConfig, compute as compute_progress
 from .schedule import study_due
@@ -670,6 +670,113 @@ class Service:
                 self._pause_row(task, self.clock())
             return self.get_task(task_id)
 
+    # ---------- tarefas recorrentes ----------
+    RECUR_HORIZON = 14                              # dias à frente em que as ocorrências já existem como tarefa
+
+    @staticmethod
+    def _recur_matches(r: dict[str, Any], day: date) -> bool:
+        if day < date.fromisoformat(r["start_date"]) or (r["end_date"] and day > date.fromisoformat(r["end_date"])):
+            return False
+        if r["every_days"]:
+            return (day - date.fromisoformat(r["start_date"])).days % r["every_days"] == 0
+        wd = json.loads(r["weekdays"]) if r["weekdays"] else list(range(7))
+        return day.weekday() in wd
+
+    def add_recurrence(self, actor: Actor, p: RecurIn) -> dict[str, Any]:
+        if not actor.can("recurrence:write"):
+            raise Rejected("sem permissão para criar tarefas recorrentes", 403)
+        if p.weekdays and p.every_days:
+            raise Rejected("use dias da semana OU a cada N dias, não os dois", 422)
+        if bool(p.time_start) != bool(p.time_end):
+            raise Rejected("informe o horário de início e de fim juntos", 422)
+        if p.time_start and p.time_end <= p.time_start:
+            raise Rejected("o fim precisa ser depois do início", 422)
+        start = p.start or date.fromisoformat(self.today())
+        if p.until and p.until < start:
+            raise Rejected("o fim da recorrência é antes do início", 422)
+        minutes = p.est_minutes
+        if minutes is None and p.time_start:
+            (a, b) = (int(p.time_start[:2]) * 60 + int(p.time_start[3:]), int(p.time_end[:2]) * 60 + int(p.time_end[3:]))
+            minutes = b - a
+        with tx(self.conn):
+            cur = self.conn.execute(
+                "INSERT INTO recurrence(title, course, tag, est_minutes, weekdays, every_days, start_date, end_date, time_start, time_end, created_at)"
+                " VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                (p.title, p.course, p.tag, minutes, json.dumps(p.weekdays) if p.weekdays else None, p.every_days,
+                 start.isoformat(), _d(p.until), p.time_start, p.time_end, self.now()))
+            rid = int(cur.lastrowid)
+            self.emit("recurrence.created", {"recurrence_id": rid, "title": p.title})
+        self.materialize_recurrences()
+        return self.get_recurrence(rid)
+
+    def get_recurrence(self, rid: int) -> dict[str, Any]:
+        r = self.conn.execute("SELECT * FROM recurrence WHERE id=?", (rid,)).fetchone()
+        if r is None:
+            raise Rejected("recorrência não encontrada", 404)
+        return self._recur_out(dict(r))
+
+    @staticmethod
+    def _recur_out(r: dict[str, Any]) -> dict[str, Any]:
+        r["weekdays"] = json.loads(r["weekdays"]) if r["weekdays"] else None
+        return r
+
+    def list_recurrences(self) -> list[dict[str, Any]]:
+        return [self._recur_out(dict(r)) for r in self.conn.execute("SELECT * FROM recurrence ORDER BY id")]
+
+    def remove_recurrence(self, actor: Actor, rid: int) -> dict[str, Any]:
+        """Apaga a regra e as ocorrências ainda abertas de amanhã em diante (as de hoje e as feitas ficam)."""
+        if not actor.can("recurrence:write"):
+            raise Rejected("sem permissão para mudar tarefas recorrentes", 403)
+        today = self.today()
+        stats = {"tasks_dropped": 0}
+        with tx(self.conn):
+            r = self.get_recurrence(rid)
+            for t in self.conn.execute("SELECT id FROM task WHERE source='manual' AND source_ref LIKE ? AND status='open' AND due > ?",
+                                       (f"rec:{rid}:%", today)).fetchall():
+                self._drop_open_task(t["id"], stats)
+            self.conn.execute("DELETE FROM recurrence WHERE id=?", (rid,))
+            self.emit("recurrence.removed", {"recurrence_id": rid, "title": r["title"]})
+        self._replan("recorrência removida")
+        return {"removed": rid, **stats}
+
+    def materialize_recurrences(self) -> int:
+        """Cria as ocorrências dos próximos dias (idempotente: `rec:<id>:<dia>`; apagada ou feita, não volta)."""
+        today = date.fromisoformat(self.today())
+        made = 0
+        with tx(self.conn):
+            for r in self.list_recurrences():
+                r_ = dict(r, weekdays=json.dumps(r["weekdays"]) if r["weekdays"] else None)
+                for i in range(self.RECUR_HORIZON + 1):
+                    day = today + timedelta(days=i)
+                    if not self._recur_matches(r_, day):
+                        continue
+                    ref = f"rec:{r['id']}:{day.isoformat()}"
+                    if self.conn.execute("SELECT 1 FROM task WHERE source='manual' AND source_ref=?", (ref,)).fetchone():
+                        continue
+                    now = self.now()
+                    cur = self.conn.execute(
+                        "INSERT INTO task(title, course, due, planned_for, est_minutes, kind, source, source_ref, tag, created_at, updated_at)"
+                        " VALUES (?,?,?,?,?, 'manual', 'manual', ?, ?, ?, ?)",     # planned_for = dia: fica fixa no dia da recorrência
+                        (r["title"], r["course"], day.isoformat(), day.isoformat(), r["est_minutes"], ref, r["tag"], now, now))
+                    self.emit("task.created", {"task_id": int(cur.lastrowid), "title": r["title"], "source": "recurrence", "due": day.isoformat()})
+                    made += 1
+        return made
+
+    def recurrence_blocks(self, today: str, before: int = 31, after: int = 60) -> list[dict[str, Any]]:
+        """Blocos de horário das recorrências (ex.: idiomas 19h-21h) para a linha do tempo do dia, como se fossem sessões."""
+        t0 = date.fromisoformat(today)
+        out = []
+        for r in self.list_recurrences():
+            if not r["time_start"]:
+                continue
+            r_ = dict(r, weekdays=json.dumps(r["weekdays"]) if r["weekdays"] else None)
+            for i in range(-before, after + 1):
+                day = t0 + timedelta(days=i)
+                if self._recur_matches(r_, day):
+                    out.append({"date": day.isoformat(), "start": r["time_start"], "end": r["time_end"], "label": r["title"],
+                                "kind": "block", "course": r["course"], "flag": None, "highlight": False, "recurrence": r["id"]})
+        return out
+
     # ---------- reprogramar (só planned_for; o prazo é fixo) ----------
     def plan_task(self, actor: Actor, task_id: int, planned_for: str) -> dict[str, Any]:
         """Ação direta do estudante: muda só o dia planejado. Precisa ser depois de hoje e nunca depois do prazo."""
@@ -777,6 +884,12 @@ class Service:
         done_today = [t for t in done_today if self._done_day_of(t["id"]) == today]
 
         cal = self.calendar(iso_(-days_before), iso_(days_after))
+        for b in self.recurrence_blocks(today):
+            if b["course"] and b["course"] not in course_idx:
+                course_idx[b["course"]] = len(courses) + zlib.crc32(b["course"].encode()) % 24
+            b["course_idx"] = course_idx.get(b["course"] or "")
+            cal.append(b)
+        cal.sort(key=lambda x: (x["date"], x["start"] or ""))
         dots: dict[str, list[dict[str, Any]]] = {}
         for t in open_:
             if t["day"] and iso_(-days_before) <= t["day"] <= iso_(days_after):

@@ -21,6 +21,8 @@ prop_app = typer.Typer(help="propostas pendentes de confirmação", no_args_is_h
 admin_app = typer.Typer(help="administração (rode como o usuário do agente)", no_args_is_help=True)
 dayoff_app = typer.Typer(help="dias de folga (meta menor)", no_args_is_help=True)
 plan_app = typer.Typer(help="planejador", no_args_is_help=True)
+recur_app = typer.Typer(help="tarefas recorrentes", no_args_is_help=True)
+app.add_typer(recur_app, name="recur")
 app.add_typer(dayoff_app, name="dayoff")
 app.add_typer(plan_app, name="plan")
 agent_app = typer.Typer(help="agente com LLM (Groq): avalia o cronograma e dá feedback; usa o token `planner`", no_args_is_help=True)
@@ -169,6 +171,61 @@ def prop_reject(pid: int):
 @dayoff_app.command("list")
 def dayoff_list():
     typer.echo("\n".join(_call("GET", "/dayoffs")) or "(nenhuma)")
+
+
+_WD = {"seg": 0, "ter": 1, "qua": 2, "qui": 3, "sex": 4, "sab": 5, "sáb": 5, "dom": 6}
+
+
+def _parse_days(text: str) -> list[int] | None:
+    if text.strip().lower() in ("diario", "diário", "todo", "todos", "tudo", ""):
+        return None
+    out = []
+    for part in text.lower().replace(" ", "").split(","):
+        if part not in _WD:
+            raise typer.BadParameter(f"dia inválido '{part}' (use seg,ter,qua,qui,sex,sab,dom ou diario)")
+        out.append(_WD[part])
+    return sorted(set(out))
+
+
+@recur_app.command("add")
+def recur_add(title: str,
+              days: str = typer.Option("diario", "--days", help="seg,qua,sex | diario"),
+              every: Optional[int] = typer.Option(None, "--every", help="a cada N dias (em vez de --days)"),
+              from_: Optional[str] = typer.Option(None, "--from", help="hh:mm: bloco na linha do tempo"),
+              to: Optional[str] = typer.Option(None, "--to", help="hh:mm"),
+              start: Optional[str] = typer.Option(None, "--start", help="aaaa-mm-dd (padrão: hoje)"),
+              until: Optional[str] = typer.Option(None, "--until", help="aaaa-mm-dd"),
+              course: Optional[str] = None, tag: Optional[str] = None,
+              minutes: Optional[int] = typer.Option(None, "--minutes", help="padrão: a duração do bloco")):
+    """Cria uma tarefa que se repete. Ex.: recur add "Estudar idiomas" --from 19:00 --to 21:00 --course IDIOMAS"""
+    body = {"title": title, "course": course, "tag": tag, "est_minutes": minutes, "every_days": every,
+            "weekdays": None if every else _parse_days(days), "start": start, "until": until, "time_start": from_, "time_end": to}
+    r = _call("POST", "/recurrences", json={k: v for k, v in body.items() if v is not None})
+    typer.echo(f"recorrência #{r['id']}: {_describe_recur(r)}")
+
+
+def _describe_recur(r: dict) -> str:
+    names = ["seg", "ter", "qua", "qui", "sex", "sab", "dom"]
+    when = f"a cada {r['every_days']} dias" if r["every_days"] else ("todo dia" if not r["weekdays"] else ",".join(names[d] for d in r["weekdays"]))
+    hours = f" {r['time_start']}-{r['time_end']}" if r["time_start"] else ""
+    span = f" desde {r['start_date']}" + (f" até {r['end_date']}" if r["end_date"] else "")
+    return f"{r['title']} — {when}{hours}{span}" + (f" [{r['course']}]" if r["course"] else "")
+
+
+@recur_app.command("list")
+def recur_list():
+    rs = _call("GET", "/recurrences")
+    for r in rs:
+        typer.echo(f"#{r['id']:<3} {_describe_recur(r)}")
+    if not rs:
+        typer.echo("nenhuma tarefa recorrente")
+
+
+@recur_app.command("remove")
+def recur_remove(recurrence_id: int):
+    """Apaga a regra e as ocorrências abertas de amanhã em diante."""
+    r = _call("DELETE", f"/recurrences/{recurrence_id}")
+    typer.echo(f"recorrência #{r['removed']} removida ({r['tasks_dropped']} tarefas futuras descartadas)")
 
 
 @dayoff_app.command("add")

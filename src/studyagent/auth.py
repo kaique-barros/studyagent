@@ -9,7 +9,7 @@ from dataclasses import dataclass
 PERMS: dict[str, set[str]] = {
     # você (shell/CLI): cria, conclui, pede mudanças e DECIDE propostas
     "user": {"tasks:read", "tasks:create", "tasks:complete", "tasks:request", "proposals:read", "proposals:decide", "events:read",
-             "dayoffs:write", "planner:run", "schedule:shift"},
+             "dayoffs:write", "planner:run", "schedule:shift", "recurrence:write"},
     # scraper do Moodle: só cria/atualiza tarefas com source=moodle
     "moodle": {"tasks:read", "tasks:create"},
     # planejador/avaliador e leitor de cronogramas: só PROPÕEM

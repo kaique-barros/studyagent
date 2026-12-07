@@ -244,3 +244,48 @@ class DecideIn(BaseModel):
 
 class PlanDayIn(BaseModel):
     planned_for: str
+
+
+class RecurIn(BaseModel):
+    """Tarefa recorrente: `weekdays` (0 = segunda ... 6 = domingo) OU `every_days`; sem nenhum dos dois = todo dia."""
+    model_config = ConfigDict(extra="forbid")
+
+    title: str
+    course: str | None = None
+    tag: str | None = None
+    est_minutes: int | None = None
+    weekdays: list[int] | None = None
+    every_days: int | None = None
+    start: date | None = None            # padrão: hoje
+    until: date | None = None
+    time_start: str | None = None        # "19:00"
+    time_end: str | None = None          # "21:00"
+
+    @field_validator("title")
+    @classmethod
+    def _title(cls, v: str) -> str:
+        v = _clean(v) or ""
+        if not v or len(v) > 200 or re.search(r"@\{|#\S", v):
+            raise ValueError("título inválido (vazio, longo demais, ou com '#tag'/'@{data}')")
+        return v
+
+    @field_validator("weekdays")
+    @classmethod
+    def _wd(cls, v: list[int] | None) -> list[int] | None:
+        if v is not None and (not v or any(not 0 <= d <= 6 for d in v)):
+            raise ValueError("weekdays: números de 0 (segunda) a 6 (domingo)")
+        return sorted(set(v)) if v else v
+
+    @field_validator("every_days")
+    @classmethod
+    def _ev(cls, v: int | None) -> int | None:
+        if v is not None and not 1 <= v <= 366:
+            raise ValueError("every_days entre 1 e 366")
+        return v
+
+    @field_validator("time_start", "time_end")
+    @classmethod
+    def _t(cls, v: str | None) -> str | None:
+        if v is not None and not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", v):
+            raise ValueError("hora no formato hh:mm")
+        return v

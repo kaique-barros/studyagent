@@ -210,3 +210,15 @@ STUDYAGENT_STATE_DIR=./state STUDYAGENT_SOCKET=/tmp/sa.sock studyagent admin ini
 - XP, nível, streak, freezes: `progress.py` (função pura), calculado do log de eventos + `day_snap` (foto diária; o dia vira às 04:00).
 - Premissas ajustáveis: bônus de dia cumprido 20 XP, freeze a cada 60 tarefas (máx. 3), semana = 7 dias corridos, fita extra de entrega = tarefa do Moodle com prazo, ou qualquer tarefa com `--tag entrega`.
 - O comando global `studyagent` é instalado na seção Instalação.
+
+## Tarefas recorrentes
+
+```bash
+studyagent recur add "Estudar idiomas" --from 19:00 --to 21:00 --course IDIOMAS     # todo dia, bloco 19h-21h
+studyagent recur add "Revisar flashcards" --days seg,qua,sex --minutes 20
+studyagent recur add "Faxina" --every 7                                            # a cada 7 dias
+studyagent recur list
+studyagent recur remove 1        # apaga a regra e as ocorrências abertas de amanhã em diante
+```
+
+O daemon cria as ocorrências dos próximos 14 dias (uma tarefa por dia, com prazo e dia planejado = o próprio dia) e repõe a cada checagem. Ocorrência não feita fica atrasada como qualquer tarefa. Com `--from/--to` o bloco aparece na linha do tempo do dia (a cor é a da matéria). Ocorrências contam nas metas diárias (4 por dia).

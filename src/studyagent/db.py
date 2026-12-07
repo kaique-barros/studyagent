@@ -107,6 +107,22 @@ MIGRATIONS: list[str] = [
     ALTER TABLE task ADD COLUMN started_at TEXT;                         -- cronômetro em andamento
     ALTER TABLE task ADD COLUMN spent_seconds INTEGER NOT NULL DEFAULT 0;
     """,
+    """
+    CREATE TABLE recurrence (                      -- tarefas que se repetem; o daemon cria as ocorrências dos próximos dias
+        id          INTEGER PRIMARY KEY AUTOINCREMENT,
+        title       TEXT NOT NULL,
+        course      TEXT,
+        tag         TEXT,
+        est_minutes INTEGER,
+        weekdays    TEXT,                         -- JSON [0..6] (0 = segunda); NULL quando usa every_days
+        every_days  INTEGER,                      -- a cada N dias, contando de start_date
+        start_date  TEXT NOT NULL,
+        end_date    TEXT,
+        time_start  TEXT,                         -- hh:mm (bloco na linha do tempo do dia), opcional
+        time_end    TEXT,
+        created_at  TEXT NOT NULL
+    );
+    """,
 ]
 
 

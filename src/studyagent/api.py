@@ -13,7 +13,7 @@ from . import __version__, projection
 from .auth import Actor, authenticate
 from .config import Settings
 from .db import connect, migrate
-from .models import DayoffIn, PlanDayIn, FeedbackIn, ShiftIn, ProposalIn, ReasonIn, RescheduleIn, TaskIn
+from .models import DayoffIn, PlanDayIn, RecurIn, FeedbackIn, ShiftIn, ProposalIn, ReasonIn, RescheduleIn, TaskIn
 from .service import Clock, Rejected, Service, system_clock
 
 
@@ -176,6 +176,23 @@ def create_app(settings: Settings | None = None, clock: Clock = system_clock) ->
     def remove_dayoff(day: date, conn: Conn, actor: Who) -> dict[str, Any]:
         return svc(conn).remove_dayoff(actor, day)
 
+    @app.get("/recurrences")
+    def list_recurrences(conn: Conn, actor: Who) -> list[dict[str, Any]]:
+        need(actor, "tasks:read")
+        return svc(conn).list_recurrences()
+
+    @app.post("/recurrences", status_code=201)
+    def add_recurrence(body: RecurIn, conn: Conn, actor: Who) -> dict[str, Any]:
+        r = svc(conn).add_recurrence(actor, body)
+        sync_projection(conn)
+        return r
+
+    @app.delete("/recurrences/{rid}")
+    def remove_recurrence(rid: int, conn: Conn, actor: Who) -> dict[str, Any]:
+        r = svc(conn).remove_recurrence(actor, rid)
+        sync_projection(conn)
+        return r
+
     @app.get("/planner/preview")
     def planner_preview(conn: Conn, actor: Who) -> dict[str, Any]:
         need(actor, "tasks:read")
@@ -247,6 +264,11 @@ async def _planner_loop(settings: Settings, clock: Clock) -> None:
         conn = connect(settings.db_path)
         try:
             svc_ = Service(conn, settings, clock)
+            if svc_.materialize_recurrences():      # tarefas recorrentes dos próximos dias
+                try:
+                    projection.write(conn, settings, clock())
+                except OSError as e:
+                    print(f"studyagent: não consegui gravar {settings.tasks_file}: {e}", flush=True)
             svc_.progress_sync()                    # mantém a foto do dia em dia (o fechamento da streak usa a última)
             svc_.maybe_daily_plan()
         finally:
