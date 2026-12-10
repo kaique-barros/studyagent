@@ -94,3 +94,22 @@ def test_extra_course_gets_stable_color_and_ref_is_idempotent(env):
     s = snap(env)
     t = next(t for k in s["tasks"].values() for t in k if t["id"] == a["id"])
     assert isinstance(t["course_idx"], int) and t["course_name"] == "PWN"
+
+
+def by(env):
+    return {t["id"]: t for t in env.get("/tasks", headers=env.h("viewer")).json()}
+
+
+def test_extend_due_by_course_ref_and_all(env):
+    a = mk(env, "a", due="2026-11-25", course="PWN", source_ref="plano-pwn:1")
+    b = mk(env, "b", due="2026-11-25", course="CS329Z")
+    c = mk(env, "c", due="2026-11-25", planned_for="2026-11-23")
+    h = env.h("user")
+    r = env.post("/tasks/extend", json={"days": 7, "courses": ["PWN"]}, headers=h).json()
+    assert r["moved"] == 1 and by(env)[a["id"]]["due"] == "2026-12-02"
+    assert env.post("/tasks/extend", json={"days": 7, "refs": "plano-pwn:"}, headers=h).json()["moved"] == 1
+    assert env.post("/tasks/extend", json={"days": 7}, headers=h).status_code == 422                 # sem filtro: recusa
+    assert env.post("/tasks/extend", json={"days": 7, "all": True}, headers=h).json()["moved"] == 3
+    cc = by(env)[c["id"]]
+    assert cc["due"] == "2026-12-02" and cc["planned_for"] == "2026-11-30"
+    assert env.post("/tasks/extend", json={"days": 7, "all": True}, headers=env.h("viewer")).status_code == 403

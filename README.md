@@ -222,3 +222,13 @@ studyagent recur remove 1        # apaga a regra e as ocorrências abertas de am
 ```
 
 O daemon cria as ocorrências dos próximos 14 dias (uma tarefa por dia, com prazo e dia planejado = o próprio dia) e repõe a cada checagem. Ocorrência não feita fica atrasada como qualquer tarefa. Com `--from/--to` o bloco aparece na linha do tempo do dia (a cor é a da matéria). Ocorrências contam nas metas diárias (4 por dia).
+
+## Dar mais prazo
+
+```bash
+studyagent task extend 7 --course PWN --course CS329Z   # +7 dias no prazo (e no dia planejado) dessas matérias
+studyagent task extend 7 --ref plano-pwn:               # pelas tarefas criadas com --ref plano-pwn:...
+studyagent task extend 7 --all                          # todas as abertas com prazo
+```
+
+Recorrências e tarefas concluídas não mudam; as propostas pendentes ficam obsoletas e o planejador roda de novo.

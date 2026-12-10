@@ -105,6 +105,16 @@ def task_start(task_id: int):
     typer.echo(_show_task(_call("POST", f"/tasks/{task_id}/start")))
 
 
+@task_app.command("extend")
+def task_extend(days: int = typer.Argument(..., help="dias a somar ao prazo"),
+                course: Optional[list[str]] = typer.Option(None, "--course", help="só desta matéria (repita para várias)"),
+                ref: Optional[str] = typer.Option(None, "--ref", help="só as tarefas cujo --ref começa com isto"),
+                all_: bool = typer.Option(False, "--all", help="todas as tarefas abertas com prazo")):
+    """Dá mais prazo: soma N dias ao prazo das tarefas abertas escolhidas (recorrências e concluídas não mudam)."""
+    r = _call("POST", "/tasks/extend", json={"days": days, "courses": course or None, "refs": ref, "all": all_})
+    typer.echo(f"{r['moved']} tarefas com +{r['days']} dias de prazo")
+
+
 @task_app.command("plan")
 def task_plan(task_id: int, day: str = typer.Argument(..., help="aaaa-mm-dd (depois de hoje e até o prazo)")):
     """Reprograma o dia da tarefa (direto, sem proposta; o prazo não muda)."""

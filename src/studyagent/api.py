@@ -13,7 +13,7 @@ from . import __version__, projection
 from .auth import Actor, authenticate
 from .config import Settings
 from .db import connect, migrate
-from .models import DayoffIn, PlanDayIn, RecurIn, FeedbackIn, ShiftIn, ProposalIn, ReasonIn, RescheduleIn, TaskIn
+from .models import DayoffIn, ExtendIn, PlanDayIn, RecurIn, FeedbackIn, ShiftIn, ProposalIn, ReasonIn, RescheduleIn, TaskIn
 from .service import Clock, Rejected, Service, system_clock
 
 
@@ -101,6 +101,12 @@ def create_app(settings: Settings | None = None, clock: Clock = system_clock) ->
         response.status_code = 201 if created else 200
         sync_projection(conn)
         return task
+
+    @app.post("/tasks/extend")
+    def extend(body: ExtendIn, conn: Conn, actor: Who) -> dict[str, Any]:
+        r = svc(conn).extend_due(actor, body)
+        sync_projection(conn)
+        return r
 
     @app.post("/tasks/{task_id}/start")
     def start(task_id: int, conn: Conn, actor: Who) -> dict[str, Any]:

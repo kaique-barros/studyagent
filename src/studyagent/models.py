@@ -289,3 +289,19 @@ class RecurIn(BaseModel):
         if v is not None and not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", v):
             raise ValueError("hora no formato hh:mm")
         return v
+
+
+class ExtendIn(BaseModel):
+    """Dá mais prazo (empurra o prazo fixo de tarefas abertas). Sem filtro nenhum só vale com all=True."""
+    model_config = ConfigDict(extra="forbid")
+    days: int
+    courses: list[str] | None = None
+    refs: str | None = None             # prefixo do source_ref (ex.: "plano-pwn:")
+    all: bool = False
+
+    @field_validator("days")
+    @classmethod
+    def _days(cls, v: int) -> int:
+        if not 1 <= v <= 120:
+            raise ValueError("days entre 1 e 120")
+        return v

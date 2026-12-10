@@ -10,7 +10,7 @@ from typing import Any, Callable
 from .auth import KINDS_OF_SCOPE, Actor
 from .config import Settings
 from .db import tx
-from .models import RecurIn, ProposalIn, RescheduleIn, TaskIn
+from .models import ExtendIn, RecurIn, ProposalIn, RescheduleIn, TaskIn
 from .planner import PlanConfig, make_plan, suggest_dayoffs
 from .progress import Completion, DaySnap, ProgressConfig, compute as compute_progress
 from .schedule import study_due
@@ -776,6 +776,31 @@ class Service:
                     out.append({"date": day.isoformat(), "start": r["time_start"], "end": r["time_end"], "label": r["title"],
                                 "kind": "block", "course": r["course"], "flag": None, "highlight": False, "recurrence": r["id"]})
         return out
+
+    def extend_due(self, actor: Actor, p: ExtendIn) -> dict[str, Any]:
+        """Decisão do usuário de dar mais prazo: soma `days` ao prazo (e ao dia planejado, se já havia) das tarefas ABERTAS
+        que casam com o filtro. Recorrências (um por dia) e tarefas concluídas não mudam."""
+        if not actor.can("schedule:shift"):
+            raise Rejected("só o usuário muda prazos", 403)
+        if not (p.courses or p.refs or p.all):
+            raise Rejected("diga quais tarefas (courses/refs) ou use all", 422)
+        rows = self.conn.execute("SELECT * FROM task WHERE status='open' AND due IS NOT NULL AND COALESCE(source_ref,'') NOT LIKE 'rec:%'").fetchall()
+        picked = [r for r in rows
+                  if p.all or (p.courses and r["course"] in p.courses) or (p.refs and (r["source_ref"] or "").startswith(p.refs))]
+        moved = []
+        with tx(self.conn):
+            for r in picked:
+                due = date.fromisoformat(r["due"]) + timedelta(days=p.days)
+                planned = date.fromisoformat(r["planned_for"]) + timedelta(days=p.days) if r["planned_for"] else None
+                self._check_dates(due, planned)
+                self.conn.execute("UPDATE task SET due=?, planned_for=?, updated_at=? WHERE id=?",
+                                  (due.isoformat(), planned.isoformat() if planned else None, self.now(), r["id"]))
+                self.emit("task.updated", {"task_id": r["id"], "source": actor.source,
+                                           "changed": {"due": due.isoformat(), "planned_for": _d(planned)}})
+                moved.append(r["id"])
+        if moved:
+            self._replan("prazos estendidos")
+        return {"days": p.days, "moved": len(moved), "task_ids": moved}
 
     # ---------- reprogramar (só planned_for; o prazo é fixo) ----------
     def plan_task(self, actor: Actor, task_id: int, planned_for: str) -> dict[str, Any]:
