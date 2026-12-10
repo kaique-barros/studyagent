@@ -292,7 +292,7 @@ class RecurIn(BaseModel):
 
 
 class ExtendIn(BaseModel):
-    """Dá mais prazo (empurra o prazo fixo de tarefas abertas). Sem filtro nenhum só vale com all=True."""
+    """Dá mais prazo (days > 0) ou adianta (days < 0) o prazo fixo de tarefas abertas. Sem filtro nenhum só vale com all=True."""
     model_config = ConfigDict(extra="forbid")
     days: int
     courses: list[str] | None = None
@@ -302,6 +302,6 @@ class ExtendIn(BaseModel):
     @field_validator("days")
     @classmethod
     def _days(cls, v: int) -> int:
-        if not 1 <= v <= 120:
-            raise ValueError("days entre 1 e 120")
+        if v == 0 or not -120 <= v <= 120:
+            raise ValueError("days entre -120 e 120 (sem zero); negativo adianta o prazo")
         return v

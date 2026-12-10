@@ -778,7 +778,7 @@ class Service:
         return out
 
     def extend_due(self, actor: Actor, p: ExtendIn) -> dict[str, Any]:
-        """Decisão do usuário de dar mais prazo: soma `days` ao prazo (e ao dia planejado, se já havia) das tarefas ABERTAS
+        """Decisão do usuário de dar mais prazo (ou adiantar, com days < 0): soma `days` ao prazo (e ao dia planejado, se já havia) das tarefas ABERTAS
         que casam com o filtro. Recorrências (um por dia) e tarefas concluídas não mudam."""
         if not actor.can("schedule:shift"):
             raise Rejected("só o usuário muda prazos", 403)
@@ -787,11 +787,17 @@ class Service:
         rows = self.conn.execute("SELECT * FROM task WHERE status='open' AND due IS NOT NULL AND COALESCE(source_ref,'') NOT LIKE 'rec:%'").fetchall()
         picked = [r for r in rows
                   if p.all or (p.courses and r["course"] in p.courses) or (p.refs and (r["source_ref"] or "").startswith(p.refs))]
-        moved = []
+        moved, skipped = [], []
+        today = date.fromisoformat(self.today())
         with tx(self.conn):
             for r in picked:
                 due = date.fromisoformat(r["due"]) + timedelta(days=p.days)
+                if p.days < 0 and due < today:
+                    skipped.append(r["id"])         # adiantar nunca deixa uma tarefa atrasada de propósito
+                    continue
                 planned = date.fromisoformat(r["planned_for"]) + timedelta(days=p.days) if r["planned_for"] else None
+                if planned is not None and p.days < 0:
+                    planned = max(planned, min(today, due)) if planned < today else planned
                 self._check_dates(due, planned)
                 self.conn.execute("UPDATE task SET due=?, planned_for=?, updated_at=? WHERE id=?",
                                   (due.isoformat(), planned.isoformat() if planned else None, self.now(), r["id"]))
@@ -800,7 +806,7 @@ class Service:
                 moved.append(r["id"])
         if moved:
             self._replan("prazos estendidos")
-        return {"days": p.days, "moved": len(moved), "task_ids": moved}
+        return {"days": p.days, "moved": len(moved), "skipped": len(skipped), "task_ids": moved, "skipped_ids": skipped}
 
     # ---------- reprogramar (só planned_for; o prazo é fixo) ----------
     def plan_task(self, actor: Actor, task_id: int, planned_for: str) -> dict[str, Any]:

@@ -111,8 +111,22 @@ def task_extend(days: int = typer.Argument(..., help="dias a somar ao prazo"),
                 ref: Optional[str] = typer.Option(None, "--ref", help="só as tarefas cujo --ref começa com isto"),
                 all_: bool = typer.Option(False, "--all", help="todas as tarefas abertas com prazo")):
     """Dá mais prazo: soma N dias ao prazo das tarefas abertas escolhidas (recorrências e concluídas não mudam)."""
+    _extend(days, course, ref, all_)
+
+
+def _extend(days: int, course, ref, all_: bool) -> None:
     r = _call("POST", "/tasks/extend", json={"days": days, "courses": course or None, "refs": ref, "all": all_})
-    typer.echo(f"{r['moved']} tarefas com +{r['days']} dias de prazo")
+    typer.echo(f"{r['moved']} tarefas com {r['days']:+d} dias de prazo"
+               + (f"; {r['skipped']} ficaram como estavam (o novo prazo seria antes de hoje)" if r.get("skipped") else ""))
+
+
+@task_app.command("advance")
+def task_advance(days: int = typer.Argument(..., help="dias a tirar do prazo"),
+                 course: Optional[list[str]] = typer.Option(None, "--course"),
+                 ref: Optional[str] = typer.Option(None, "--ref"),
+                 all_: bool = typer.Option(False, "--all")):
+    """Adianta o prazo (o contrário de extend). Tarefas que passariam a vencer antes de hoje não mudam."""
+    _extend(-days, course, ref, all_)
 
 
 @task_app.command("plan")

@@ -113,3 +113,14 @@ def test_extend_due_by_course_ref_and_all(env):
     cc = by(env)[c["id"]]
     assert cc["due"] == "2026-12-02" and cc["planned_for"] == "2026-11-30"
     assert env.post("/tasks/extend", json={"days": 7, "all": True}, headers=env.h("viewer")).status_code == 403
+
+
+def test_advance_negative_skips_what_would_be_before_today(env):
+    a = mk(env, "longe", due="2026-11-25")
+    b = mk(env, "perto", due="2026-11-22")        # hoje = 2026-11-21: -3 cairia antes de hoje
+    h = env.h("user")
+    r = env.post("/tasks/extend", json={"days": -3, "all": True}, headers=h).json()
+    assert r["moved"] == 1 and r["skipped"] == 1
+    t = by(env)
+    assert t[a["id"]]["due"] == "2026-11-22" and t[b["id"]]["due"] == "2026-11-22"
+    assert env.post("/tasks/extend", json={"days": 0, "all": True}, headers=h).status_code == 422

@@ -231,4 +231,6 @@ studyagent task extend 7 --ref plano-pwn:               # pelas tarefas criadas 
 studyagent task extend 7 --all                          # todas as abertas com prazo
 ```
 
+Para adiantar: `studyagent task advance 3 --course PWN` (tira 3 dias; quem passaria a vencer antes de hoje fica como está).
+
 Recorrências e tarefas concluídas não mudam; as propostas pendentes ficam obsoletas e o planejador roda de novo.
