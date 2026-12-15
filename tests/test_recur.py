@@ -18,7 +18,7 @@ def test_daily_block_creates_tasks_for_horizon_and_blocks(env):
     assert len(ts) == 15 and all(t["planned_for"] == t["due"] for t in ts)
     s = env.get("/snapshot", headers=env.h("viewer")).json()
     today = [x for x in s["today_timed"] if x["kind"] == "block"]
-    assert today and today[0]["start"] == "19:00" and today[0]["end"] == "21:00" and isinstance(today[0]["course_idx"], int)
+    assert today and today[0]["note"] is None and today[0]["start"] == "19:00" and today[0]["end"] == "21:00" and isinstance(today[0]["course_idx"], int)
     assert all(not x["highlight"] for x in today)
 
 
@@ -64,3 +64,12 @@ def test_note_shown_on_occurrences_and_logged_on_completion(env):
     assert env.patch(f"/recurrences/{r['id']}", json={"note": ""}, headers=env.h("user")).json()["note"] is None
     assert env.patch(f"/recurrences/{r['id']}", json={"note": "x" * 121}, headers=env.h("user")).status_code == 422
     assert env.patch(f"/recurrences/{r['id']}", json={"note": "a"}, headers=env.h("viewer")).status_code == 403
+
+
+def test_block_carries_note_and_course(env):
+    r = add(env, title="Estudar japonês", time_start="19:00", time_end="21:00", course="IDIOMAS", note="continuar hiragana")
+    b = [x for x in env.get("/snapshot", headers=env.h("viewer")).json()["today_timed"] if x["kind"] == "block"][0]
+    assert b["note"] == "continuar hiragana" and b["course"] == "IDIOMAS"
+    env.patch(f"/recurrences/{r['id']}", json={"note": "continuar verbos"}, headers=env.h("user"))
+    b = [x for x in env.get("/snapshot", headers=env.h("viewer")).json()["today_timed"] if x["kind"] == "block"][0]
+    assert b["note"] == "continuar verbos"

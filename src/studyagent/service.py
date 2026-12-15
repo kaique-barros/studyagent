@@ -792,7 +792,8 @@ class Service:
                 day = t0 + timedelta(days=i)
                 if self._recur_matches(r_, day):
                     out.append({"date": day.isoformat(), "start": r["time_start"], "end": r["time_end"], "label": r["title"],
-                                "kind": "block", "course": r["course"], "flag": None, "highlight": False, "recurrence": r["id"]})
+                                "kind": "block", "course": r["course"], "flag": None, "highlight": False, "recurrence": r["id"],
+                                "note": r["note"]})
         return out
 
     def extend_due(self, actor: Actor, p: ExtendIn) -> dict[str, Any]:
