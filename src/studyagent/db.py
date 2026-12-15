@@ -123,6 +123,9 @@ MIGRATIONS: list[str] = [
         created_at  TEXT NOT NULL
     );
     """,
+    """
+    ALTER TABLE recurrence ADD COLUMN note TEXT;     -- "status" que o usuário muda (ex.: "continuar hiragana"); aparece sob o título
+    """,
 ]
 
 

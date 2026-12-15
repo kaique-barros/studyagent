@@ -234,3 +234,12 @@ studyagent task extend 7 --all                          # todas as abertas com p
 Para adiantar: `studyagent task advance 3 --course PWN` (tira 3 dias; quem passaria a vencer antes de hoje fica como está).
 
 Recorrências e tarefas concluídas não mudam; as propostas pendentes ficam obsoletas e o planejador roda de novo.
+
+### Status da recorrência
+
+Uma recorrente pode ter um "status" que você muda quando quiser; ele aparece sob o título (inclusive na tarefa de hoje) e é gravado no evento quando você conclui:
+
+```bash
+studyagent recur add "Estudar japonês" --from 19:00 --to 21:00 --note "continuar hiragana"
+studyagent recur note 1 "continuar verbos"      # muda; sem texto, limpa
+```

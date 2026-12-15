@@ -220,10 +220,11 @@ def recur_add(title: str,
               start: Optional[str] = typer.Option(None, "--start", help="aaaa-mm-dd (padrão: hoje)"),
               until: Optional[str] = typer.Option(None, "--until", help="aaaa-mm-dd"),
               course: Optional[str] = None, tag: Optional[str] = None,
-              minutes: Optional[int] = typer.Option(None, "--minutes", help="padrão: a duração do bloco")):
+              minutes: Optional[int] = typer.Option(None, "--minutes", help="padrão: a duração do bloco"),
+              note: Optional[str] = typer.Option(None, "--note", help='status sob o título (ex.: "continuar hiragana")')):
     """Cria uma tarefa que se repete. Ex.: recur add "Estudar idiomas" --from 19:00 --to 21:00 --course IDIOMAS"""
     body = {"title": title, "course": course, "tag": tag, "est_minutes": minutes, "every_days": every,
-            "weekdays": None if every else _parse_days(days), "start": start, "until": until, "time_start": from_, "time_end": to}
+            "weekdays": None if every else _parse_days(days), "start": start, "until": until, "time_start": from_, "time_end": to, "note": note}
     r = _call("POST", "/recurrences", json={k: v for k, v in body.items() if v is not None})
     typer.echo(f"recorrência #{r['id']}: {_describe_recur(r)}")
 
@@ -233,7 +234,7 @@ def _describe_recur(r: dict) -> str:
     when = f"a cada {r['every_days']} dias" if r["every_days"] else ("todo dia" if not r["weekdays"] else ",".join(names[d] for d in r["weekdays"]))
     hours = f" {r['time_start']}-{r['time_end']}" if r["time_start"] else ""
     span = f" desde {r['start_date']}" + (f" até {r['end_date']}" if r["end_date"] else "")
-    return f"{r['title']} — {when}{hours}{span}" + (f" [{r['course']}]" if r["course"] else "")
+    return f"{r['title']} — {when}{hours}{span}" + (f" [{r['course']}]" if r["course"] else "") + (f" · status: {r['note']}" if r.get("note") else "")
 
 
 @recur_app.command("list")
@@ -243,6 +244,13 @@ def recur_list():
         typer.echo(f"#{r['id']:<3} {_describe_recur(r)}")
     if not rs:
         typer.echo("nenhuma tarefa recorrente")
+
+
+@recur_app.command("note")
+def recur_note(recurrence_id: int, text: Optional[str] = typer.Argument(None, help="o novo status; vazio limpa")):
+    """Muda o status que aparece sob o título. Ex.: recur note 1 "continuar verbos" """
+    r = _call("PATCH", f"/recurrences/{recurrence_id}", json={"note": text})
+    typer.echo(f"#{r['id']} {r['title']}: " + (r["note"] or "(sem status)"))
 
 
 @recur_app.command("remove")

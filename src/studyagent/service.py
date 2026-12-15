@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import re
 import zlib
 import sqlite3
 from datetime import date, datetime, timedelta
@@ -10,7 +11,7 @@ from typing import Any, Callable
 from .auth import KINDS_OF_SCOPE, Actor
 from .config import Settings
 from .db import tx
-from .models import ExtendIn, RecurIn, ProposalIn, RescheduleIn, TaskIn
+from .models import ExtendIn, RecurIn, RecurNoteIn, ProposalIn, RescheduleIn, TaskIn
 from .planner import PlanConfig, make_plan, suggest_dayoffs
 from .progress import Completion, DaySnap, ProgressConfig, compute as compute_progress
 from .schedule import study_due
@@ -195,7 +196,7 @@ class Service:
             self.emit("task.completed", {
                 "task_id": task_id, "title": task["title"], "due": task["due"], "tag": task["tag"], "kind": task["kind"],
                 "course": task["course"], "day": day, "late": late, "verification": task["verification"],
-                "spent_seconds": spent,
+                "spent_seconds": spent, "note": self._recur_note_for(task["source_ref"])[1],
             })
         self.progress_sync()
         return self.get_task(task_id)
@@ -700,10 +701,10 @@ class Service:
             minutes = b - a
         with tx(self.conn):
             cur = self.conn.execute(
-                "INSERT INTO recurrence(title, course, tag, est_minutes, weekdays, every_days, start_date, end_date, time_start, time_end, created_at)"
-                " VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                "INSERT INTO recurrence(title, course, tag, est_minutes, weekdays, every_days, start_date, end_date, time_start, time_end, note, created_at)"
+                " VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
                 (p.title, p.course, p.tag, minutes, json.dumps(p.weekdays) if p.weekdays else None, p.every_days,
-                 start.isoformat(), _d(p.until), p.time_start, p.time_end, self.now()))
+                 start.isoformat(), _d(p.until), p.time_start, p.time_end, p.note, self.now()))
             rid = int(cur.lastrowid)
             self.emit("recurrence.created", {"recurrence_id": rid, "title": p.title})
         self.materialize_recurrences()
@@ -719,6 +720,23 @@ class Service:
     def _recur_out(r: dict[str, Any]) -> dict[str, Any]:
         r["weekdays"] = json.loads(r["weekdays"]) if r["weekdays"] else None
         return r
+
+    def set_recurrence_note(self, actor: Actor, rid: int, note: str | None) -> dict[str, Any]:
+        """Muda o "status" da recorrência (aparece sob o título das ocorrências, inclusive a de hoje)."""
+        if not actor.can("recurrence:write"):
+            raise Rejected("sem permissão para mudar tarefas recorrentes", 403)
+        with tx(self.conn):
+            self.get_recurrence(rid)
+            self.conn.execute("UPDATE recurrence SET note=? WHERE id=?", (note, rid))
+            self.emit("recurrence.updated", {"recurrence_id": rid, "note": note})
+        return self.get_recurrence(rid)
+
+    def _recur_note_for(self, source_ref: str | None) -> tuple[int | None, str | None]:
+        m = re.match(r"rec:(\d+):", source_ref or "")
+        if not m:
+            return None, None
+        r = self.conn.execute("SELECT note FROM recurrence WHERE id=?", (int(m.group(1)),)).fetchone()
+        return int(m.group(1)), (r["note"] if r else None)
 
     def list_recurrences(self) -> list[dict[str, Any]]:
         return [self._recur_out(dict(r)) for r in self.conn.execute("SELECT * FROM recurrence ORDER BY id")]
@@ -885,8 +903,11 @@ class Service:
                 course_idx[r["course"]] = len(courses) + zlib.crc32(r["course"].encode()) % 24
                 names[r["course"]] = r["course"]
 
+        notes = {r["id"]: r["note"] for r in self.list_recurrences()}
+
         def ui(t: dict[str, Any]) -> dict[str, Any]:
             day = t["planned_for"] or t["due"]
+            rid = self._recur_note_for(t["source_ref"])[0]
             running = self._running_seconds(t, self.clock())
             return {
                 "id": t["id"], "title": t["title"], "course": t["course"], "course_name": names.get(t["course"] or ""),
@@ -894,6 +915,7 @@ class Service:
                 "due": t["due"], "planned_for": t["planned_for"], "day": day,
                 "late": bool(t["due"]) and t["due"] < today and t["status"] == "open",
                 "delivery": bool(t["due"]) and (t["kind"] == "moodle" or t["tag"] == "entrega"),   # entrega: Moodle, ou tag "entrega" (duas fitas)
+                "recurrence": rid, "note": notes.get(rid) if rid else None,
                 "running": bool(t["started_at"]), "spent_seconds": t["spent_seconds"] + running, "est_minutes": t["est_minutes"],
             }
 

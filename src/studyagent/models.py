@@ -260,6 +260,7 @@ class RecurIn(BaseModel):
     until: date | None = None
     time_start: str | None = None        # "19:00"
     time_end: str | None = None          # "21:00"
+    note: str | None = None              # status exibido sob o título ("continuar hiragana")
 
     @field_validator("title")
     @classmethod
@@ -268,6 +269,11 @@ class RecurIn(BaseModel):
         if not v or len(v) > 200 or re.search(r"@\{|#\S", v):
             raise ValueError("título inválido (vazio, longo demais, ou com '#tag'/'@{data}')")
         return v
+
+    @field_validator("note")
+    @classmethod
+    def _note(cls, v: str | None) -> str | None:
+        return _note(v)
 
     @field_validator("weekdays")
     @classmethod
@@ -305,3 +311,20 @@ class ExtendIn(BaseModel):
         if v == 0 or not -120 <= v <= 120:
             raise ValueError("days entre -120 e 120 (sem zero); negativo adianta o prazo")
         return v
+
+
+def _note(v: str | None) -> str | None:
+    v = " ".join((v or "").split())
+    if len(v) > 120:
+        raise ValueError("o status deve ter no máximo 120 caracteres")
+    return v or None
+
+
+class RecurNoteIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    note: str | None = None             # vazio/None limpa
+
+    @field_validator("note")
+    @classmethod
+    def _n(cls, v: str | None) -> str | None:
+        return _note(v)

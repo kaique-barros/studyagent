@@ -13,7 +13,7 @@ from . import __version__, projection
 from .auth import Actor, authenticate
 from .config import Settings
 from .db import connect, migrate
-from .models import DayoffIn, ExtendIn, PlanDayIn, RecurIn, FeedbackIn, ShiftIn, ProposalIn, ReasonIn, RescheduleIn, TaskIn
+from .models import DayoffIn, ExtendIn, PlanDayIn, RecurIn, RecurNoteIn, FeedbackIn, ShiftIn, ProposalIn, ReasonIn, RescheduleIn, TaskIn
 from .service import Clock, Rejected, Service, system_clock
 
 
@@ -192,6 +192,10 @@ def create_app(settings: Settings | None = None, clock: Clock = system_clock) ->
         r = svc(conn).add_recurrence(actor, body)
         sync_projection(conn)
         return r
+
+    @app.patch("/recurrences/{rid}")
+    def note_recurrence(rid: int, body: RecurNoteIn, conn: Conn, actor: Who) -> dict[str, Any]:
+        return svc(conn).set_recurrence_note(actor, rid, body.note)
 
     @app.delete("/recurrences/{rid}")
     def remove_recurrence(rid: int, conn: Conn, actor: Who) -> dict[str, Any]:

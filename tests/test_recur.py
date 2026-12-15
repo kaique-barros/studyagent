@@ -47,3 +47,20 @@ def test_remove_drops_future_keeps_today_and_perm(env):
 def test_validation(env):
     for bad in ({"time_start": "19:00"}, {"time_start": "21:00", "time_end": "19:00"}, {"weekdays": [7]}, {"weekdays": [1], "every_days": 2}):
         assert env.post("/recurrences", json={"title": "x", **bad}, headers=env.h("user")).status_code in (422,)
+
+
+def test_note_shown_on_occurrences_and_logged_on_completion(env):
+    r = add(env, title="Estudar japonês", note="continuar hiragana")
+    s = env.get("/snapshot", headers=env.h("viewer")).json()
+    t = next(t for t in s["tasks"]["today"] if t["recurrence"] == r["id"])
+    assert t["note"] == "continuar hiragana" and t["title"] == "Estudar japonês"
+    out = env.patch(f"/recurrences/{r['id']}", json={"note": "  continuar   verbos "}, headers=env.h("user")).json()
+    assert out["note"] == "continuar verbos"
+    s = env.get("/snapshot", headers=env.h("viewer")).json()
+    assert all(x["note"] == "continuar verbos" for b in s["tasks"].values() for x in b if x["recurrence"] == r["id"])
+    env.post(f"/tasks/{t['id']}/complete", headers=env.h("user"))
+    ev = [e for e in env.get("/events", params={"after": 0}, headers=env.h("viewer")).json() if e["type"] == "task.completed"]
+    assert ev[-1]["payload"]["note"] == "continuar verbos"
+    assert env.patch(f"/recurrences/{r['id']}", json={"note": ""}, headers=env.h("user")).json()["note"] is None
+    assert env.patch(f"/recurrences/{r['id']}", json={"note": "x" * 121}, headers=env.h("user")).status_code == 422
+    assert env.patch(f"/recurrences/{r['id']}", json={"note": "a"}, headers=env.h("viewer")).status_code == 403
